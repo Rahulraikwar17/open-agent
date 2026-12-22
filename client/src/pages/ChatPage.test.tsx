@@ -16,16 +16,19 @@ afterEach(() => {
 
 it('scrolls to loaded messages without treating the scroll promise as effect cleanup', async () => {
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
-  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-    if (url === '/api/conversation') return Response.json({ success: true, data: { conversations: [] } });
-    if (url === '/api/conversation/chat-1/messages') {
-      return Response.json({
-        success: true,
-        data: { messages: [{ id: 'message-1', role: 'assistant', content: 'Loaded message' }] },
-      });
-    }
-    throw new Error(`Unexpected request: ${url}`);
-  }));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url === '/api/conversation') return Response.json({ success: true, data: { conversations: [] } });
+      if (url === '/api/conversation/chat-1/messages') {
+        return Response.json({
+          success: true,
+          data: { messages: [{ id: 'message-1', role: 'assistant', content: 'Loaded message' }] },
+        });
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    }),
+  );
   const scrollIntoView = vi.fn().mockResolvedValue(undefined);
   const original = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
   Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: scrollIntoView });
@@ -52,7 +55,10 @@ it('scrolls to loaded messages without treating the scroll promise as effect cle
 });
 
 describe('chat workspace', () => {
-  const chats = [{ id: 'chat-1', title: 'Trip to Kyoto' }, { id: 'chat-2', title: 'Team time zones' }];
+  const chats = [
+    { id: 'chat-1', title: 'Trip to Kyoto' },
+    { id: 'chat-2', title: 'Team time zones' },
+  ];
 
   function renderChat(path: string) {
     return render(
@@ -69,16 +75,22 @@ describe('chat workspace', () => {
 
   beforeEach(() => {
     vi.stubGlobal('matchMedia', () => ({ matches: false }));
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-      if (url === '/api/conversation') return Response.json({ success: true, data: { conversations: chats } });
-      if (url === '/api/conversation/chat-1/messages') {
-        return Response.json({
-          success: true,
-          data: { messages: [{ id: 'message-1', role: 'assistant', content: 'Kyoto is mild this weekend.' }] },
-        });
-      }
-      throw new Error(`Unexpected request: ${url}`);
-    }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url === '/api/conversation')
+          return Response.json({ success: true, data: { conversations: chats } });
+        if (url === '/api/conversation/chat-1/messages') {
+          return Response.json({
+            success: true,
+            data: {
+              messages: [{ id: 'message-1', role: 'assistant', content: 'Kyoto is mild this weekend.' }],
+            },
+          });
+        }
+        throw new Error(`Unexpected request: ${url}`);
+      }),
+    );
     Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
   });
 
@@ -109,7 +121,8 @@ describe('chat workspace', () => {
           data: { conversation: { id: 'chat-1', title: 'Spring in Kyoto' } },
         });
       }
-      if (url === '/api/conversation') return Response.json({ success: true, data: { conversations: chats } });
+      if (url === '/api/conversation')
+        return Response.json({ success: true, data: { conversations: chats } });
       if (url === '/api/conversation/chat-1/messages') {
         return Response.json({ success: true, data: { messages: [] } });
       }
@@ -137,13 +150,17 @@ describe('chat workspace', () => {
   it('validates a blank title and displays rename request errors accessibly', async () => {
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
       if (url === '/api/conversation/chat-1' && init?.method === 'PATCH') {
-        return Response.json({
-          success: false,
-          message: 'Unable to rename this chat',
-          error: { code: 'RENAME_FAILED', details: [] },
-        }, { status: 500 });
+        return Response.json(
+          {
+            success: false,
+            message: 'Unable to rename this chat',
+            error: { code: 'RENAME_FAILED', details: [] },
+          },
+          { status: 500 },
+        );
       }
-      if (url === '/api/conversation') return Response.json({ success: true, data: { conversations: chats } });
+      if (url === '/api/conversation')
+        return Response.json({ success: true, data: { conversations: chats } });
       if (url === '/api/conversation/chat-1/messages') {
         return Response.json({ success: true, data: { messages: [] } });
       }
@@ -180,36 +197,48 @@ describe('chat workspace', () => {
   function stubConversation(stream: string) {
     const requests: string[] = [];
     const sent: unknown[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-      requests.push(`${init?.method ?? 'GET'} ${url}`);
-      if (url === '/api/conversation' && init?.method === 'POST') {
-        sent.push(JSON.parse(String(init.body)));
-        return new Response(stream, { headers: { 'Content-Type': 'text/event-stream' } });
-      }
-      if (url === '/api/conversation') return Response.json({ success: true, data: { conversations: chats } });
-      if (url === '/api/conversation/chat-1/messages') {
-        return Response.json({
-          success: true,
-          data: { messages: [{ id: 'message-1', role: 'assistant', content: 'Kyoto is mild this weekend.' }] },
-        });
-      }
-      throw new Error(`Unexpected request: ${url}`);
-    }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        requests.push(`${init?.method ?? 'GET'} ${url}`);
+        if (url === '/api/conversation' && init?.method === 'POST') {
+          sent.push(JSON.parse(String(init.body)));
+          return new Response(stream, { headers: { 'Content-Type': 'text/event-stream' } });
+        }
+        if (url === '/api/conversation')
+          return Response.json({ success: true, data: { conversations: chats } });
+        if (url === '/api/conversation/chat-1/messages') {
+          return Response.json({
+            success: true,
+            data: {
+              messages: [{ id: 'message-1', role: 'assistant', content: 'Kyoto is mild this weekend.' }],
+            },
+          });
+        }
+        throw new Error(`Unexpected request: ${url}`);
+      }),
+    );
     return { requests, sent };
   }
 
   it('starts a conversation with the first message and shows its AI-generated title', async () => {
     const { requests, sent } = stubConversation(
-      'event: conversation\ndata: {"conversationId":"chat-new","title":"New chat"}\n\n'
-      + 'event: done\ndata: {"messageId":"reply-1","text":"Hello back","toolsUsed":[]}\n\n'
-      + 'event: title\ndata: {"conversationId":"chat-new","title":"Friendly Greeting"}\n\n',
+      'event: conversation\ndata: {"conversationId":"chat-new","title":"New chat"}\n\n' +
+        'event: done\ndata: {"messageId":"reply-1","text":"Hello back","toolsUsed":[]}\n\n' +
+        'event: title\ndata: {"conversationId":"chat-new","title":"Friendly Greeting"}\n\n',
     );
     const user = userEvent.setup();
     renderChat('/chats');
     await user.type(screen.getByRole('textbox', { name: 'Message' }), 'Hello{Enter}');
 
-    expect(await screen.findByRole('link', { name: 'Friendly Greeting' })).toHaveAttribute('href', '/chats/chat-new');
-    expect(screen.getAllByRole('article').map((message) => message.textContent)).toEqual(['Hello', 'Hello back']);
+    expect(await screen.findByRole('link', { name: 'Friendly Greeting' })).toHaveAttribute(
+      'href',
+      '/chats/chat-new',
+    );
+    expect(screen.getAllByRole('article').map((message) => message.textContent)).toEqual([
+      'Hello',
+      'Hello back',
+    ]);
     expect(sent).toEqual([{ content: 'Hello' }]);
     expect(requests).not.toContain('GET /api/conversation/chat-new/messages');
   });
@@ -218,13 +247,17 @@ describe('chat workspace', () => {
     let streamController: ReadableStreamDefaultController<Uint8Array> | undefined;
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
       if (url === '/api/conversation' && init?.method === 'POST') {
-        return new Response(new ReadableStream<Uint8Array>({
-          start(controller) {
-            streamController = controller;
-          },
-        }), { headers: { 'Content-Type': 'text/event-stream' } });
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              streamController = controller;
+            },
+          }),
+          { headers: { 'Content-Type': 'text/event-stream' } },
+        );
       }
-      if (url === '/api/conversation') return Response.json({ success: true, data: { conversations: chats } });
+      if (url === '/api/conversation')
+        return Response.json({ success: true, data: { conversations: chats } });
       if (url === '/api/conversation/chat-1/messages') {
         return Response.json({
           success: true,
@@ -244,15 +277,15 @@ describe('chat workspace', () => {
 
     await act(async () => {
       const encoder = new TextEncoder();
-      streamController?.enqueue(encoder.encode(
-        'event: conversation\ndata: {"conversationId":"chat-new","title":"New chat"}\n\n',
-      ));
-      streamController?.enqueue(encoder.encode(
-        'event: done\ndata: {"messageId":"reply-1","text":"Hello back","toolsUsed":[]}\n\n',
-      ));
-      streamController?.enqueue(encoder.encode(
-        'event: title\ndata: {"conversationId":"chat-new","title":"Friendly Greeting"}\n\n',
-      ));
+      streamController?.enqueue(
+        encoder.encode('event: conversation\ndata: {"conversationId":"chat-new","title":"New chat"}\n\n'),
+      );
+      streamController?.enqueue(
+        encoder.encode('event: done\ndata: {"messageId":"reply-1","text":"Hello back","toolsUsed":[]}\n\n'),
+      );
+      streamController?.enqueue(
+        encoder.encode('event: title\ndata: {"conversationId":"chat-new","title":"Friendly Greeting"}\n\n'),
+      );
       streamController?.close();
     });
 
@@ -266,13 +299,17 @@ describe('chat workspace', () => {
     let streamController: ReadableStreamDefaultController<Uint8Array> | undefined;
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
       if (url === '/api/conversation' && init?.method === 'POST') {
-        return new Response(new ReadableStream<Uint8Array>({
-          start(controller) {
-            streamController = controller;
-          },
-        }), { headers: { 'Content-Type': 'text/event-stream' } });
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              streamController = controller;
+            },
+          }),
+          { headers: { 'Content-Type': 'text/event-stream' } },
+        );
       }
-      if (url === '/api/conversation') return Response.json({ success: true, data: { conversations: chats } });
+      if (url === '/api/conversation')
+        return Response.json({ success: true, data: { conversations: chats } });
       if (url === '/api/conversation/chat-1/messages') {
         return Response.json({
           success: true,
@@ -295,9 +332,9 @@ describe('chat workspace', () => {
     await waitFor(() => expect(streamController).toBeDefined());
     const encoder = new TextEncoder();
     await act(async () => {
-      streamController?.enqueue(encoder.encode(
-        'event: conversation\ndata: {"conversationId":"chat-new","title":"New chat"}\n\n',
-      ));
+      streamController?.enqueue(
+        encoder.encode('event: conversation\ndata: {"conversationId":"chat-new","title":"New chat"}\n\n'),
+      );
     });
     await screen.findByRole('link', { name: 'New chat' });
     await act(async () => {
@@ -311,9 +348,9 @@ describe('chat workspace', () => {
     expect(await screen.findByText('Hello')).toBeInTheDocument();
 
     await act(async () => {
-      streamController?.enqueue(encoder.encode(
-        'event: done\ndata: {"messageId":"reply-1","text":"Hello back","toolsUsed":[]}\n\n',
-      ));
+      streamController?.enqueue(
+        encoder.encode('event: done\ndata: {"messageId":"reply-1","text":"Hello back","toolsUsed":[]}\n\n'),
+      );
       streamController?.close();
     });
 
@@ -323,26 +360,35 @@ describe('chat workspace', () => {
 
   it('keeps a fresh composer empty when an earlier new-chat reply finishes late', async () => {
     let streamController: ReadableStreamDefaultController<Uint8Array> | undefined;
-    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-      if (url === '/api/conversation' && init?.method === 'POST') {
-        return new Response(new ReadableStream<Uint8Array>({
-          start(controller) {
-            streamController = controller;
-          },
-        }), { headers: { 'Content-Type': 'text/event-stream' } });
-      }
-      if (url === '/api/conversation') return Response.json({ success: true, data: { conversations: chats } });
-      throw new Error(`Unexpected request: ${url}`);
-    }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === '/api/conversation' && init?.method === 'POST') {
+          return new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                streamController = controller;
+              },
+            }),
+            { headers: { 'Content-Type': 'text/event-stream' } },
+          );
+        }
+        if (url === '/api/conversation')
+          return Response.json({ success: true, data: { conversations: chats } });
+        throw new Error(`Unexpected request: ${url}`);
+      }),
+    );
     const user = userEvent.setup();
     renderChat('/chats');
 
     await user.type(screen.getByRole('textbox', { name: 'Message' }), 'First prompt{Enter}');
     await waitFor(() => expect(streamController).toBeDefined());
     await act(async () => {
-      streamController?.enqueue(new TextEncoder().encode(
-        'event: conversation\ndata: {"conversationId":"chat-new","title":"New chat"}\n\n',
-      ));
+      streamController?.enqueue(
+        new TextEncoder().encode(
+          'event: conversation\ndata: {"conversationId":"chat-new","title":"New chat"}\n\n',
+        ),
+      );
     });
     expect(await screen.findByRole('link', { name: 'New chat' })).toHaveAttribute('aria-current', 'page');
 
@@ -351,9 +397,11 @@ describe('chat workspace', () => {
     expect(composer).toHaveValue('');
 
     await act(async () => {
-      streamController?.enqueue(new TextEncoder().encode(
-        'event: done\ndata: {"messageId":"reply-1","text":"Old reply","toolsUsed":[]}\n\n',
-      ));
+      streamController?.enqueue(
+        new TextEncoder().encode(
+          'event: done\ndata: {"messageId":"reply-1","text":"Old reply","toolsUsed":[]}\n\n',
+        ),
+      );
       streamController?.close();
     });
 
@@ -363,8 +411,8 @@ describe('chat workspace', () => {
 
   it('continues the open conversation by sending its id', async () => {
     const { sent } = stubConversation(
-      'event: conversation\ndata: {"conversationId":"chat-1","title":"Trip to Kyoto"}\n\n'
-      + 'event: done\ndata: {"messageId":"reply-2","text":"Pack a light jacket.","toolsUsed":[]}\n\n',
+      'event: conversation\ndata: {"conversationId":"chat-1","title":"Trip to Kyoto"}\n\n' +
+        'event: done\ndata: {"messageId":"reply-2","text":"Pack a light jacket.","toolsUsed":[]}\n\n',
     );
     const user = userEvent.setup();
     renderChat('/chats/chat-1');
@@ -377,23 +425,31 @@ describe('chat workspace', () => {
   });
 
   it('moves a chat to the top of the sidebar after its reply finishes', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-      if (url === '/api/conversation' && init?.method === 'POST') {
-        return new Response(
-          'event: conversation\ndata: {"conversationId":"chat-2","title":"Team time zones"}\n\n'
-          + 'event: done\ndata: {"messageId":"reply-3","text":"It is 9 am in Tokyo.","toolsUsed":[]}\n\n',
-          { headers: { 'Content-Type': 'text/event-stream' } },
-        );
-      }
-      if (url === '/api/conversation') return Response.json({ success: true, data: { conversations: chats } });
-      if (url === '/api/conversation/chat-2/messages') return Response.json({ success: true, data: { messages: [] } });
-      throw new Error(`Unexpected request: ${url}`);
-    }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === '/api/conversation' && init?.method === 'POST') {
+          return new Response(
+            'event: conversation\ndata: {"conversationId":"chat-2","title":"Team time zones"}\n\n' +
+              'event: done\ndata: {"messageId":"reply-3","text":"It is 9 am in Tokyo.","toolsUsed":[]}\n\n',
+            { headers: { 'Content-Type': 'text/event-stream' } },
+          );
+        }
+        if (url === '/api/conversation')
+          return Response.json({ success: true, data: { conversations: chats } });
+        if (url === '/api/conversation/chat-2/messages')
+          return Response.json({ success: true, data: { messages: [] } });
+        throw new Error(`Unexpected request: ${url}`);
+      }),
+    );
     const user = userEvent.setup();
     renderChat('/chats/chat-2');
     const sidebar = screen.getByRole('navigation', { name: 'Chats' });
     await within(sidebar).findByRole('link', { name: 'Team time zones' });
-    const sidebarTitles = () => within(sidebar).getAllByRole('link').map((link) => link.textContent);
+    const sidebarTitles = () =>
+      within(sidebar)
+        .getAllByRole('link')
+        .map((link) => link.textContent);
     expect(sidebarTitles()).toEqual(['Trip to Kyoto', 'Team time zones']);
 
     await user.type(screen.getByRole('textbox', { name: 'Message' }), 'What time is it in Tokyo?{Enter}');
@@ -405,24 +461,40 @@ describe('chat workspace', () => {
   it('moves a chat to the top while its reply is pending and keeps it there if the reply fails', async () => {
     const encoder = new TextEncoder();
     let stream!: ReadableStreamDefaultController<Uint8Array>;
-    const body = new ReadableStream<Uint8Array>({ start(controller) { stream = controller; } });
-    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-      if (url === '/api/conversation' && init?.method === 'POST') {
-        return new Response(body, { headers: { 'Content-Type': 'text/event-stream' } });
-      }
-      if (url === '/api/conversation') return Response.json({ success: true, data: { conversations: chats } });
-      if (url === '/api/conversation/chat-2/messages') return Response.json({ success: true, data: { messages: [] } });
-      throw new Error(`Unexpected request: ${url}`);
-    }));
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        stream = controller;
+      },
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === '/api/conversation' && init?.method === 'POST') {
+          return new Response(body, { headers: { 'Content-Type': 'text/event-stream' } });
+        }
+        if (url === '/api/conversation')
+          return Response.json({ success: true, data: { conversations: chats } });
+        if (url === '/api/conversation/chat-2/messages')
+          return Response.json({ success: true, data: { messages: [] } });
+        throw new Error(`Unexpected request: ${url}`);
+      }),
+    );
     const user = userEvent.setup();
     renderChat('/chats/chat-2');
     const sidebar = screen.getByRole('navigation', { name: 'Chats' });
     await within(sidebar).findByRole('link', { name: 'Team time zones' });
-    const sidebarTitles = () => within(sidebar).getAllByRole('link').map((link) => link.textContent);
+    const sidebarTitles = () =>
+      within(sidebar)
+        .getAllByRole('link')
+        .map((link) => link.textContent);
 
     await user.type(screen.getByRole('textbox', { name: 'Message' }), 'What time is it in Tokyo?{Enter}');
     await act(async () => {
-      stream.enqueue(encoder.encode('event: conversation\ndata: {"conversationId":"chat-2","title":"Team time zones"}\n\n'));
+      stream.enqueue(
+        encoder.encode(
+          'event: conversation\ndata: {"conversationId":"chat-2","title":"Team time zones"}\n\n',
+        ),
+      );
     });
 
     // The reply is still pending, but the chat has already moved up.
@@ -430,7 +502,11 @@ describe('chat workspace', () => {
     expect(screen.getByText('Thinking…')).toBeInTheDocument();
 
     await act(async () => {
-      stream.enqueue(encoder.encode('event: error\ndata: {"message":"The assistant could not reply. Please try again."}\n\n'));
+      stream.enqueue(
+        encoder.encode(
+          'event: error\ndata: {"message":"The assistant could not reply. Please try again."}\n\n',
+        ),
+      );
       stream.close();
     });
 
@@ -441,9 +517,9 @@ describe('chat workspace', () => {
 
   it('removes the unfinished reply when the stream reports an error', async () => {
     stubConversation(
-      'event: conversation\ndata: {"conversationId":"chat-1","title":"Trip to Kyoto"}\n\n'
-      + 'event: token\ndata: {"text":"Partial reply"}\n\n'
-      + 'event: error\ndata: {"message":"The assistant could not reply. Please try again."}\n\n',
+      'event: conversation\ndata: {"conversationId":"chat-1","title":"Trip to Kyoto"}\n\n' +
+        'event: token\ndata: {"text":"Partial reply"}\n\n' +
+        'event: error\ndata: {"message":"The assistant could not reply. Please try again."}\n\n',
     );
     const user = userEvent.setup();
     renderChat('/chats/chat-1');
@@ -457,34 +533,47 @@ describe('chat workspace', () => {
 
   it('clears displayed messages while the newly selected chat is loading', async () => {
     let resolveChatB!: (response: Response) => void;
-    const chatBResponse = new Promise<Response>((resolve) => { resolveChatB = resolve; });
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-      if (url === '/api/conversation') return Response.json({ success: true, data: { conversations: chats } });
-      if (url === '/api/conversation/chat-1/messages') {
-        return Response.json({
-          success: true,
-          data: { messages: [{ id: 'message-a', role: 'assistant', content: 'Kyoto is mild this weekend.' }] },
-        });
-      }
-      if (url === '/api/conversation/chat-2/messages') return chatBResponse;
-      throw new Error(`Unexpected request: ${url}`);
-    }));
+    const chatBResponse = new Promise<Response>((resolve) => {
+      resolveChatB = resolve;
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url === '/api/conversation')
+          return Response.json({ success: true, data: { conversations: chats } });
+        if (url === '/api/conversation/chat-1/messages') {
+          return Response.json({
+            success: true,
+            data: {
+              messages: [{ id: 'message-a', role: 'assistant', content: 'Kyoto is mild this weekend.' }],
+            },
+          });
+        }
+        if (url === '/api/conversation/chat-2/messages') return chatBResponse;
+        throw new Error(`Unexpected request: ${url}`);
+      }),
+    );
 
     const user = userEvent.setup();
     renderChat('/chats/chat-1');
     expect(await screen.findByText('Kyoto is mild this weekend.')).toBeInTheDocument();
 
     await user.click(screen.getByRole('link', { name: 'Team time zones' }));
-    await waitFor(() => expect(fetch).toHaveBeenCalledWith(
-      '/api/conversation/chat-2/messages', expect.objectContaining({ credentials: 'include' }),
-    ));
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(
+        '/api/conversation/chat-2/messages',
+        expect.objectContaining({ credentials: 'include' }),
+      ),
+    );
     expect(screen.queryByText('Kyoto is mild this weekend.')).not.toBeInTheDocument();
 
     await act(async () => {
-      resolveChatB(Response.json({
-        success: true,
-        data: { messages: [{ id: 'message-b', role: 'assistant', content: 'Team time zones message' }] },
-      }));
+      resolveChatB(
+        Response.json({
+          success: true,
+          data: { messages: [{ id: 'message-b', role: 'assistant', content: 'Team time zones message' }] },
+        }),
+      );
     });
     expect(await screen.findByText('Team time zones message')).toBeInTheDocument();
   });
@@ -492,35 +581,50 @@ describe('chat workspace', () => {
   it('keeps the active chat messages when an older chat request resolves later', async () => {
     let resolveChatA!: (response: Response) => void;
     let resolveChatB!: (response: Response) => void;
-    const chatAResponse = new Promise<Response>((resolve) => { resolveChatA = resolve; });
-    const chatBResponse = new Promise<Response>((resolve) => { resolveChatB = resolve; });
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-      if (url === '/api/conversation') return Response.json({ success: true, data: { conversations: chats } });
-      if (url === '/api/conversation/chat-1/messages') return chatAResponse;
-      if (url === '/api/conversation/chat-2/messages') return chatBResponse;
-      throw new Error(`Unexpected request: ${url}`);
-    }));
+    const chatAResponse = new Promise<Response>((resolve) => {
+      resolveChatA = resolve;
+    });
+    const chatBResponse = new Promise<Response>((resolve) => {
+      resolveChatB = resolve;
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url === '/api/conversation')
+          return Response.json({ success: true, data: { conversations: chats } });
+        if (url === '/api/conversation/chat-1/messages') return chatAResponse;
+        if (url === '/api/conversation/chat-2/messages') return chatBResponse;
+        throw new Error(`Unexpected request: ${url}`);
+      }),
+    );
 
     const user = userEvent.setup();
     renderChat('/chats/chat-1');
     await user.click(await screen.findByRole('link', { name: 'Team time zones' }));
-    await waitFor(() => expect(fetch).toHaveBeenCalledWith(
-      '/api/conversation/chat-2/messages', expect.objectContaining({ credentials: 'include' }),
-    ));
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(
+        '/api/conversation/chat-2/messages',
+        expect.objectContaining({ credentials: 'include' }),
+      ),
+    );
 
     await act(async () => {
-      resolveChatB(Response.json({
-        success: true,
-        data: { messages: [{ id: 'message-b', role: 'assistant', content: 'Chat B message' }] },
-      }));
+      resolveChatB(
+        Response.json({
+          success: true,
+          data: { messages: [{ id: 'message-b', role: 'assistant', content: 'Chat B message' }] },
+        }),
+      );
     });
     expect(await screen.findByText('Chat B message')).toBeInTheDocument();
 
     await act(async () => {
-      resolveChatA(Response.json({
-        success: true,
-        data: { messages: [{ id: 'message-a', role: 'assistant', content: 'Late Chat A message' }] },
-      }));
+      resolveChatA(
+        Response.json({
+          success: true,
+          data: { messages: [{ id: 'message-a', role: 'assistant', content: 'Late Chat A message' }] },
+        }),
+      );
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(screen.queryByText('Late Chat A message')).not.toBeInTheDocument();
@@ -530,21 +634,32 @@ describe('chat workspace', () => {
   it('does not show an error from a chat that is no longer active', async () => {
     let rejectChatA!: (reason: Error) => void;
     let resolveChatB!: (response: Response) => void;
-    const chatAResponse = new Promise<Response>((_resolve, reject) => { rejectChatA = reject; });
-    const chatBResponse = new Promise<Response>((resolve) => { resolveChatB = resolve; });
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-      if (url === '/api/conversation') return Response.json({ success: true, data: { conversations: chats } });
-      if (url === '/api/conversation/chat-1/messages') return chatAResponse;
-      if (url === '/api/conversation/chat-2/messages') return chatBResponse;
-      throw new Error(`Unexpected request: ${url}`);
-    }));
+    const chatAResponse = new Promise<Response>((_resolve, reject) => {
+      rejectChatA = reject;
+    });
+    const chatBResponse = new Promise<Response>((resolve) => {
+      resolveChatB = resolve;
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url === '/api/conversation')
+          return Response.json({ success: true, data: { conversations: chats } });
+        if (url === '/api/conversation/chat-1/messages') return chatAResponse;
+        if (url === '/api/conversation/chat-2/messages') return chatBResponse;
+        throw new Error(`Unexpected request: ${url}`);
+      }),
+    );
 
     const user = userEvent.setup();
     renderChat('/chats/chat-1');
     await user.click(await screen.findByRole('link', { name: 'Team time zones' }));
-    await waitFor(() => expect(fetch).toHaveBeenCalledWith(
-      '/api/conversation/chat-2/messages', expect.objectContaining({ credentials: 'include' }),
-    ));
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(
+        '/api/conversation/chat-2/messages',
+        expect.objectContaining({ credentials: 'include' }),
+      ),
+    );
     await act(async () => {
       resolveChatB(Response.json({ success: true, data: { messages: [] } }));
     });
@@ -591,25 +706,31 @@ describe('chat workspace', () => {
 
   function stubControlledConversation() {
     const controlled = createControlledStream();
-    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-      if (url === '/api/conversation' && init?.method === 'POST') {
-        return new Response(controlled.stream, { headers: { 'Content-Type': 'text/event-stream' } });
-      }
-      if (url === '/api/conversation') return Response.json({ success: true, data: { conversations: chats } });
-      if (url === '/api/conversation/chat-1/messages') {
-        return Response.json({
-          success: true,
-          data: { messages: [{ id: 'message-1', role: 'assistant', content: 'Kyoto is mild this weekend.' }] },
-        });
-      }
-      if (url === '/api/conversation/chat-2/messages') {
-        return Response.json({
-          success: true,
-          data: { messages: [{ id: 'message-2', role: 'assistant', content: 'Tokyo is 3 hours ahead.' }] },
-        });
-      }
-      throw new Error(`Unexpected request: ${url}`);
-    }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === '/api/conversation' && init?.method === 'POST') {
+          return new Response(controlled.stream, { headers: { 'Content-Type': 'text/event-stream' } });
+        }
+        if (url === '/api/conversation')
+          return Response.json({ success: true, data: { conversations: chats } });
+        if (url === '/api/conversation/chat-1/messages') {
+          return Response.json({
+            success: true,
+            data: {
+              messages: [{ id: 'message-1', role: 'assistant', content: 'Kyoto is mild this weekend.' }],
+            },
+          });
+        }
+        if (url === '/api/conversation/chat-2/messages') {
+          return Response.json({
+            success: true,
+            data: { messages: [{ id: 'message-2', role: 'assistant', content: 'Tokyo is 3 hours ahead.' }] },
+          });
+        }
+        throw new Error(`Unexpected request: ${url}`);
+      }),
+    );
     return controlled;
   }
 
@@ -662,7 +783,9 @@ describe('chat workspace', () => {
     expect(scrollIntoView).not.toHaveBeenCalled();
 
     await act(async () => {
-      controlled.push('event: done\ndata: {"messageId":"reply-1","text":"Streaming chunk.","toolsUsed":[]}\n\n');
+      controlled.push(
+        'event: done\ndata: {"messageId":"reply-1","text":"Streaming chunk.","toolsUsed":[]}\n\n',
+      );
       controlled.close();
     });
   });
@@ -690,7 +813,9 @@ describe('chat workspace', () => {
     expect(scrollIntoView).not.toHaveBeenCalled();
 
     await act(async () => {
-      controlled.push('event: done\ndata: {"messageId":"reply-1","text":"Small scroll up.","toolsUsed":[]}\n\n');
+      controlled.push(
+        'event: done\ndata: {"messageId":"reply-1","text":"Small scroll up.","toolsUsed":[]}\n\n',
+      );
       controlled.close();
     });
   });
@@ -785,7 +910,9 @@ describe('chat workspace', () => {
     expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'auto' });
 
     await act(async () => {
-      controlled.push('event: done\ndata: {"messageId":"reply-1","text":"Keep scrolling.","toolsUsed":[]}\n\n');
+      controlled.push(
+        'event: done\ndata: {"messageId":"reply-1","text":"Keep scrolling.","toolsUsed":[]}\n\n',
+      );
       controlled.close();
     });
   });
@@ -826,6 +953,35 @@ describe('chat workspace', () => {
     await user.click(screen.getByRole('link', { name: 'Team time zones' }));
     expect(await screen.findByText('Tokyo is 3 hours ahead.')).toBeInTheDocument();
     expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'auto' });
+  });
+
+  it('shows a title marker when a reply finishes in a hidden tab and restores it when visible', async () => {
+    const conversation = stubControlledConversation();
+    let visibility: DocumentVisibilityState = 'visible';
+    const visibilitySpy = vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
+    document.title = 'Chat App';
+
+    try {
+      const user = userEvent.setup();
+      renderChat('/chats/chat-1');
+      await screen.findByText('Kyoto is mild this weekend.');
+      await user.type(screen.getByRole('textbox', { name: 'Message' }), 'Tell me more{Enter}');
+
+      visibility = 'hidden';
+      fireEvent(document, new Event('visibilitychange'));
+
+      await act(async () => {
+        conversation.push('event: done\ndata: {"messageId":"reply-1","text":"Done.","toolsUsed":[]}\n\n');
+        conversation.close();
+      });
+      await waitFor(() => expect(document.title).toBe('(1) Chat App'));
+
+      visibility = 'visible';
+      fireEvent(document, new Event('visibilitychange'));
+      expect(document.title).toBe('Chat App');
+    } finally {
+      visibilitySpy.mockRestore();
+    }
   });
 });
 
