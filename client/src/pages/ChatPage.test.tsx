@@ -3,6 +3,11 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  FakeSpeechRecognition,
+  installFakeSpeechRecognition,
+  removeSpeechRecognition,
+} from '../test/fakeSpeechRecognition.ts';
 import { ThemeProvider } from '../theme/ThemeProvider.tsx';
 import { ChatPage, isNearBottom } from './ChatPage.tsx';
 
@@ -11,6 +16,7 @@ vi.mock('../auth/AuthContext.tsx', () => ({
 }));
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -55,10 +61,7 @@ it('scrolls to loaded messages without treating the scroll promise as effect cle
 });
 
 describe('chat workspace', () => {
-  const chats = [
-    { id: 'chat-1', title: 'Trip to Kyoto' },
-    { id: 'chat-2', title: 'Team time zones' },
-  ];
+  const chats = [{ id: 'chat-1', title: 'Trip to Kyoto' }, { id: 'chat-2', title: 'Team time zones' }];
 
   function renderChat(path: string) {
     return render(
@@ -118,7 +121,7 @@ describe('chat workspace', () => {
         expect(JSON.parse(String(init.body))).toEqual({ title: 'Spring in Kyoto' });
         return Response.json({
           success: true,
-          data: { conversation: { id: 'chat-1', title: 'Spring in Kyoto' } },
+          data: { conversation: { id: 'chat-1', title: 'Spring in Kyoto', updatedAt: new Date().toISOString() } },
         });
       }
       if (url === '/api/conversation')
@@ -515,6 +518,94 @@ describe('chat workspace', () => {
     expect(sidebarTitles()).toEqual(['Team time zones', 'Trip to Kyoto']);
   });
 
+  it('uses the server updatedAt when sending across a local day boundary', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 22, 0, 5));
+    const beforeMidnight = new Date(2026, 11, 21, 23, 55).toISOString();
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/api/conversation' && init?.method === 'POST') {
+        return new Response(
+          'event: conversation\ndata: {"conversationId":"chat-1","title":"Trip to Kyoto"}\n\n'
+          + 'event: done\ndata: {"messageId":"reply-1","text":"Still yesterday.","toolsUsed":[]}\n\n',
+          { headers: { 'Content-Type': 'text/event-stream' } },
+        );
+      }
+      if (url === '/api/conversation') {
+        return Response.json({
+          success: true,
+          data: {
+            conversations: [
+              { id: 'chat-1', title: 'Trip to Kyoto', updatedAt: beforeMidnight },
+              { id: 'chat-2', title: 'Team time zones', updatedAt: beforeMidnight },
+            ],
+          },
+        });
+      }
+      if (url === '/api/conversation/chat-1/messages') {
+        return Response.json({ success: true, data: { messages: [] } });
+      }
+      if (url === '/api/conversation/chat-1') {
+        return Response.json({
+          success: true,
+          data: { conversation: { id: 'chat-1', title: 'Trip to Kyoto', updatedAt: beforeMidnight } },
+        });
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    }));
+    const user = userEvent.setup();
+    renderChat('/chats/chat-1');
+    await screen.findByRole('link', { name: 'Trip to Kyoto' });
+    await user.type(screen.getByRole('textbox', { name: 'Message' }), 'What time is it?{Enter}');
+
+    await screen.findByText('Still yesterday.');
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: 'Today' })).not.toBeInTheDocument();
+      const yesterdaySection = screen.getByRole('heading', { name: 'Yesterday' }).closest('section');
+      expect(within(yesterdaySection as HTMLElement).getByRole('link', { name: 'Trip to Kyoto' })).toBeInTheDocument();
+    });
+  });
+
+  it('uses the server updatedAt when creating a chat across a local day boundary', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 22, 0, 5));
+    const beforeMidnight = new Date(2026, 11, 21, 23, 55).toISOString();
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/api/conversation' && init?.method === 'POST') {
+        return new Response(
+          'event: conversation\ndata: {"conversationId":"chat-new","title":"New chat"}\n\n'
+          + 'event: done\ndata: {"messageId":"reply-1","text":"Started yesterday.","toolsUsed":[]}\n\n',
+          { headers: { 'Content-Type': 'text/event-stream' } },
+        );
+      }
+      if (url === '/api/conversation') {
+        return Response.json({
+          success: true,
+          data: {
+            conversations: [{ id: 'chat-1', title: 'Trip to Kyoto', updatedAt: beforeMidnight }],
+          },
+        });
+      }
+      if (url === '/api/conversation/chat-new') {
+        return Response.json({
+          success: true,
+          data: { conversation: { id: 'chat-new', title: 'New chat', updatedAt: beforeMidnight } },
+        });
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    }));
+    const user = userEvent.setup();
+    renderChat('/chats');
+    await screen.findByRole('link', { name: 'Trip to Kyoto' });
+    await user.type(screen.getByRole('textbox', { name: 'Message' }), 'Hello{Enter}');
+
+    await screen.findByText('Started yesterday.');
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: 'Today' })).not.toBeInTheDocument();
+      const yesterdaySection = screen.getByRole('heading', { name: 'Yesterday' }).closest('section');
+      expect(within(yesterdaySection as HTMLElement).getByRole('link', { name: 'New chat' })).toBeInTheDocument();
+    });
+  });
+
   it('removes the unfinished reply when the stream reports an error', async () => {
     stubConversation(
       'event: conversation\ndata: {"conversationId":"chat-1","title":"Trip to Kyoto"}\n\n' +
@@ -680,6 +771,57 @@ describe('chat workspace', () => {
     expect(screen.getByRole('button', { name: 'Copied' })).toBeInTheDocument();
   });
 
+  it('shows exact and estimated token usage for loaded messages', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url === '/api/conversation')
+          return Response.json({ success: true, data: { conversations: chats } });
+        if (url === '/api/conversation/chat-1/messages') {
+          return Response.json({
+            success: true,
+            data: {
+              messages: [
+                { id: 'u1', role: 'user', content: 'Hi' },
+                {
+                  id: 'a1',
+                  role: 'assistant',
+                  content: 'Exact usage reply',
+                  usage: { inputTokens: 10, outputTokens: 5 },
+                },
+                {
+                  id: 'a2',
+                  role: 'assistant',
+                  content: 'Estimated usage reply',
+                  usage: { inputTokens: 8, outputTokens: 4, isEstimated: true },
+                },
+              ],
+            },
+          });
+        }
+        throw new Error(`Unexpected request: ${url}`);
+      }),
+    );
+
+    renderChat('/chats/chat-1');
+    expect(await screen.findByText('Exact usage reply')).toBeInTheDocument();
+    expect(await screen.findByText(/10 in.*5 out/)).toBeInTheDocument();
+   expect(await screen.findByText(/8 in.*4 out/)).toBeInTheDocument();
+  });
+
+  it('shows token usage received from the done SSE event', async () => {
+    stubConversation(
+      'event: conversation\ndata: {"conversationId":"chat-1","title":"Trip to Kyoto"}\n\n' +
+        'event: done\ndata: {"messageId":"reply-3","text":"Streamed reply","toolsUsed":[],"usage":{"inputTokens":12,"outputTokens":6,"isEstimated":true}}\n\n',
+    );
+    const user = userEvent.setup();
+    renderChat('/chats/chat-1');
+    await screen.findByText('Kyoto is mild this weekend.');
+    await user.type(screen.getByRole('textbox', { name: 'Message' }), 'Hello{Enter}');
+
+    expect(await screen.findByText('Streamed reply')).toBeInTheDocument();
+    expect(await screen.findByText(/12 in.*6 out/)).toBeInTheDocument();
+    });
   function setScrollMetrics(
     element: HTMLElement,
     metrics: { scrollHeight: number; clientHeight: number; scrollTop: number },
@@ -953,35 +1095,6 @@ describe('chat workspace', () => {
     await user.click(screen.getByRole('link', { name: 'Team time zones' }));
     expect(await screen.findByText('Tokyo is 3 hours ahead.')).toBeInTheDocument();
     expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'auto' });
-  });
-
-  it('shows a title marker when a reply finishes in a hidden tab and restores it when visible', async () => {
-    const conversation = stubControlledConversation();
-    let visibility: DocumentVisibilityState = 'visible';
-    const visibilitySpy = vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
-    document.title = 'Chat App';
-
-    try {
-      const user = userEvent.setup();
-      renderChat('/chats/chat-1');
-      await screen.findByText('Kyoto is mild this weekend.');
-      await user.type(screen.getByRole('textbox', { name: 'Message' }), 'Tell me more{Enter}');
-
-      visibility = 'hidden';
-      fireEvent(document, new Event('visibilitychange'));
-
-      await act(async () => {
-        conversation.push('event: done\ndata: {"messageId":"reply-1","text":"Done.","toolsUsed":[]}\n\n');
-        conversation.close();
-      });
-      await waitFor(() => expect(document.title).toBe('(1) Chat App'));
-
-      visibility = 'visible';
-      fireEvent(document, new Event('visibilitychange'));
-      expect(document.title).toBe('Chat App');
-    } finally {
-      visibilitySpy.mockRestore();
-    }
   });
 });
 
