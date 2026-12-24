@@ -91,4 +91,14 @@ describe('useBackgroundDoneTitle', () => {
     expect(document.title).toBe('Chat App');
     expect(removeListener).toHaveBeenCalledWith('visibilitychange', expect.any(Function));
   });
+
+  it('ignores a reply that finishes after unmount', () => {
+    const { result, unmount } = renderHook(() => useBackgroundDoneTitle());
+    unmount();
+    changeVisibility('hidden');
+
+    act(() => result.current());
+
+    expect(document.title).toBe('Chat App');
+  });
 });

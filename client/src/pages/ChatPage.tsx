@@ -10,6 +10,7 @@ import { ChatToolsMenu } from '../components/ChatToolsMenu.tsx';
 import { MessageInput } from '../components/MessageInput.tsx';
 import { MessageList } from '../components/MessageList.tsx';
 import { useSpeechRecognition } from '../hooks/useSpeechRecognition.ts';
+import useBackgroundDoneTitle from '../hooks/useBackgroundDoneTitle.ts';
 
 type ActiveTool = { name: string; status: 'started' | 'finished' };
 
@@ -125,7 +126,8 @@ export function ChatPage() {
       document.title = 'QuietChat';
     };
   }, [activeTitle]);
-
+    const markResponseDone = useBackgroundDoneTitle(activeTitle);
+    
   // The server creates a conversation with the first message, so a new chat is just the empty composer.
   function newChat() {
     abortVoice();
@@ -259,6 +261,7 @@ export function ChatPage() {
         return [...existing, { name: event.name, status: event.status }];
       });
     } else if (event.type === 'done') {
+      markResponseDone();
       if (!responseIsVisible) return;
       setMessages((current) => {
         const reply: Message = {
